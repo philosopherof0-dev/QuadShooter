@@ -2,7 +2,9 @@
 #include "Colours.h"
 #include <cmath>
 
+
 using namespace ShooterColours;
+
 
 namespace
 {
@@ -12,7 +14,26 @@ namespace
     constexpr int headerH = 40;
     constexpr int moduleH = 150;
     constexpr int editH = 112;
+    constexpr int minWNoLib = 1076;
+    constexpr int frameAllowance = 16;   // host window border
+
+    juce::Rectangle<int> usableArea (const juce::Component& c)
+    {
+        auto& displays = juce::Desktop::getInstance().getDisplays();
+        if (auto* d = displays.getDisplayForRect (c.getScreenBounds()))
+            return d->userArea;
+        if (auto* p = displays.getPrimaryDisplay())
+            return p->userArea;
+        return { 0, 0, 1920, 1080 };
+    }
+
+    // true if the library can sit next to the main UI without leaving the screen
+    bool libraryFitsBeside (const juce::Component& c)
+    {
+        return usableArea (c).getWidth() >= minWNoLib + libWidth + margin + frameAllowance;
+    }
 }
+
 
 QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     : AudioProcessorEditor (&p), processor (p), library (p), xyPad (p), editStrip (p),
@@ -20,9 +41,11 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
 {
     setLookAndFeel (&lnf);
 
+
     addAndMakeVisible (library);
     addAndMakeVisible (xyPad);
     addAndMakeVisible (editStrip);
+
 
     for (int s = 0; s < numSlots; ++s)
     {
@@ -32,12 +55,14 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
         addAndMakeVisible (*slots[s]);
     }
 
+
     // Header
     libraryButton.getProperties().set ("style", "sidebar");
     libraryButton.setTooltip ("Show / hide library");
     libraryButton.setToggleState (processor.showLibrary, juce::dontSendNotification);
     libraryButton.onClick = [this] { setLibraryVisible (libraryButton.getToggleState()); };
     addAndMakeVisible (libraryButton);
+
 
     chromaticButton.getProperties().set ("style", "keys");
     chromaticButton.getProperties().set ("accent", accent.toString());
@@ -46,11 +71,13 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     addAndMakeVisible (chromaticButton);
     chromaticAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, ParamIDs::chromatic, chromaticButton);
 
+
     keySyncButton.getProperties().set ("accent", text.toString());
     keySyncButton.getProperties().set ("style", "labelled");
     keySyncButton.setTooltip ("Key Sync: pitch the other slots to the root note of the lead slot");
     addAndMakeVisible (keySyncButton);
     keySyncAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, ParamIDs::keySync, keySyncButton);
+
 
     for (int s = 0; s < numSlots; ++s)
     {
@@ -69,17 +96,20 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
         addAndMakeVisible (b);
     }
 
+
     syncModeBox.addItemList (syncModes, 1);
     syncModeBox.setTooltip ("Nearest: pitch to the lead note in the closest octave (keeps the character). "
                             "Exact: pitch to exactly the same note.");
     addAndMakeVisible (syncModeBox);
     syncModeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.apvts, ParamIDs::syncMode, syncModeBox);
 
+
     keyLockBox.addItemList ({ "Off", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 1);
     keyLockBox.setTooltip ("Key Lock: tunes every pitched slot to this key (nearest octave). Swap samples while the track runs "
                            "and they stay in key. Samples without a root are not changed. Overrides Key Sync, off in chromatic mode.");
     addAndMakeVisible (keyLockBox);
     keyLockAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.apvts, ParamIDs::keyLock, keyLockBox);
+
 
     // Module
     mAmp    = { "AMP",        env,       {} };
@@ -88,6 +118,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     mClip   = { "CLIPPER",    clip,      {} };
     mOut    = { "OUTPUT",     accent2,   {} };
 
+
     auto& a = processor.apvts;
     kAttack.setup    (*this, a, ParamIDs::attack,    "Attack",  env);
     kAmpDecay.setup  (*this, a, ParamIDs::ampDecay,  "Decay",   env);
@@ -95,6 +126,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     kRelease.setup   (*this, a, ParamIDs::release,   "Release", env);
     kClipDrive.setup (*this, a, ParamIDs::clipDrive, "Drive",   clip);
     kGain.setup      (*this, a, ParamIDs::gain,      "Gain",    accent2);
+
 
     // Delay
     kDlyNote.setup (*this, a, ParamIDs::dlyNote, "Time",     delayCol);
@@ -127,6 +159,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     dlyPingAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (a, ParamIDs::dlyPing, dlyPing);
     dlySyncAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (a, ParamIDs::dlySync, dlySync);
 
+
     // Reverb
     kRevSize.setup (*this, a, ParamIDs::revSize, "Size", reverbCol);
     kRevDamp.setup (*this, a, ParamIDs::revDamp, "Damp", reverbCol);
@@ -135,6 +168,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     kRevDamp.slider.setTooltip ("How dark the reverb tail gets");
     revOnAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (a, ParamIDs::revOn, revOn);
 
+
     // Limiter
     limiterButton.getProperties().set ("style", "labelled");
     limiterButton.getProperties().set ("accent", accent2.toString());
@@ -142,6 +176,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
                               "Turn Gain up until GR shows 1-3 dB.");
     addAndMakeVisible (limiterButton);
     limiterAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (a, ParamIDs::limiter, limiterButton);
+
 
     // Pfeile
     for (int m = 0; m < numFx; ++m)
@@ -155,6 +190,7 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
         addAndMakeVisible (moveLeft[m]);
         addAndMakeVisible (moveRight[m]);
     }
+
 
     clipOn.getProperties().set ("accent", clip.toString());
     clipHard.getProperties().set ("accent", clip.toString());
@@ -172,18 +208,25 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     addAndMakeVisible (outMeter);
     addAndMakeVisible (limMeter);
 
+
     processor.addChangeListener (this);
+
 
     library.setVisible (processor.showLibrary);
     const int libExtra = libWidth + margin;
+    const bool grow = processor.showLibrary && libraryFitsBeside (*this);
+    const auto area = usableArea (*this);
     setResizable (true, true);
-    setResizeLimits (processor.showLibrary ? 1380 : 1076, 760, 2400, 1500);
-    setSize (processor.showLibrary ? 1180 + libExtra : 1180, 840);
+    setResizeLimits (grow ? minWNoLib + libExtra : minWNoLib, 760,
+                     juce::jmin (2400, area.getWidth()), juce::jmin (1500, area.getHeight()));
+    setSize (grow ? 1180 + libExtra : 1180, 840);
+
 
     updateSlotInfo();
     updateLeadButtons();
     startTimerHz (30);
 }
+
 
 QuadShooterEditor::~QuadShooterEditor()
 {
@@ -191,11 +234,13 @@ QuadShooterEditor::~QuadShooterEditor()
     setLookAndFeel (nullptr);
 }
 
+
 //==============================================================================
 void QuadShooterEditor::paint (juce::Graphics& g)
 {
     g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bgBottom, 0.0f, (float) getHeight(), false));
     g.fillAll();
+
 
     // Logo: vier Quadrate in den Slot-Farben
     {
@@ -213,11 +258,13 @@ void QuadShooterEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (11.0f));
     g.drawText ("by Dani Koenig   v" JucePlugin_VersionString, logoArea.getX() + 34, logoArea.getY() + 24, 200, 14, juce::Justification::centredLeft);
 
+
     g.setColour (textDim);
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
     g.drawText ("LEAD", leadLabel, juce::Justification::centredRight);
     g.setColour (processor.isKeyLockActive() ? accent : textDim);
     g.drawText ("KEY LOCK", lockLabel, juce::Justification::centredRight);
+
 
     for (auto* m : { &mAmp, &mDelay, &mReverb, &mClip, &mOut })
     {
@@ -234,22 +281,37 @@ void QuadShooterEditor::paint (juce::Graphics& g)
     }
 }
 
+
 void QuadShooterEditor::resized()
 {
     frameOverlay.attach (*this, 0.0f);
     auto r = getLocalBounds().reduced (margin);
 
+
     if (library.isVisible())
     {
-        library.setBounds (r.removeFromLeft (libWidth));
-        r.removeFromLeft (margin);
+        if (libraryFitsBeside (*this))
+        {
+            library.setBounds (r.removeFromLeft (libWidth));
+            r.removeFromLeft (margin);
+        }
+        else
+        {
+            // small screen: overlay below the header so the toggle button stays reachable
+            auto lib = getLocalBounds().reduced (margin);
+            lib.removeFromTop (headerH + gap);
+            library.setBounds (lib.removeFromLeft (libWidth));
+            library.toFront (false);
+        }
     }
+
 
     // Header
     auto header = r.removeFromTop (headerH);
     libraryButton.setBounds (header.removeFromLeft (36).reduced (0, 4));
     header.removeFromLeft (12);
     logoArea = header.removeFromLeft (210);
+
 
     chromaticButton.setBounds (header.removeFromRight (118).reduced (0, 6));
     header.removeFromRight (16);
@@ -268,13 +330,16 @@ void QuadShooterEditor::resized()
     header.removeFromRight (6);
     lockLabel = header.removeFromRight (60);
 
+
     r.removeFromTop (gap);
+
 
     // Module unten, darueber die Edit-Zeile des aktiven Slots
     auto modules = r.removeFromBottom (moduleH);
     r.removeFromBottom (gap);
     auto editArea = r.removeFromBottom (editH);
     r.removeFromBottom (gap);
+
 
     // Slots + XY-Pad: A | XY | B oben, C | XY | D unten
     const int padSize = juce::jmax (200, juce::jmin (r.getHeight(), (r.getWidth() - gap) / 2));
@@ -292,8 +357,10 @@ void QuadShooterEditor::resized()
     slots[3]->setBounds (right.removeFromBottom (slotSize));
     editStrip.setBounds (editArea.withSizeKeepingCentre (totalW, editH));
 
+
     layoutModules (modules);
 }
+
 
 void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
 {
@@ -302,6 +369,7 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
     lastOrder = orderIdx;
     Module* fxMods[numFx] = { &mDelay, &mReverb, &mClip };
     const float fxUnits[numFx] = { 4.2f, 3.2f, 3.0f };
+
 
     std::vector<std::pair<Module*, float>> seq;
     seq.push_back ({ &mAmp, 3.0f });
@@ -312,6 +380,7 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
     }
     seq.push_back ({ &mOut, 2.8f });
 
+
     float total = 0.0f;
     for (auto& e : seq) total += e.second;
     const float unit = (float) (row.getWidth() - gap * ((int) seq.size() - 1)) / total;
@@ -321,7 +390,9 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
         if (i + 1 < seq.size()) row.removeFromLeft (gap);
     }
 
+
     auto inner = [] (juce::Rectangle<int> b) { return b.reduced (10, 8).withTrimmedTop (26); };
+
 
     // Kopfzeile der FX: [ON] [<] [>]
     juce::ToggleButton* onButtons[numFx] = { &dlyOn, &revOn, &clipOn };
@@ -338,7 +409,9 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
         moveRight[m].setEnabled (pos < numFx - 1);
     }
 
+
     Knob::layoutRow (inner (mAmp.bounds), { &kAttack, &kAmpDecay, &kRelease });
+
 
     {
         auto d = inner (mDelay.bounds);
@@ -353,7 +426,9 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
         Knob::layoutRow (d, { &kDlyFb, &kDlyMix });
     }
 
+
     Knob::layoutRow (inner (mReverb.bounds), { &kRevSize, &kRevDamp, &kRevMix });
+
 
     {
         auto c = inner (mClip.bounds);
@@ -378,6 +453,7 @@ void QuadShooterEditor::layoutModules (juce::Rectangle<int> row)
     }
 }
 
+
 void QuadShooterEditor::moveFx (int module, int delta)
 {
     auto* prm = processor.apvts.getParameter (ParamIDs::fxOrder);
@@ -396,6 +472,7 @@ void QuadShooterEditor::moveFx (int module, int delta)
     repaint();
 }
 
+
 //==============================================================================
 void QuadShooterEditor::selectSlot (int s)
 {
@@ -408,6 +485,7 @@ void QuadShooterEditor::selectSlot (int s)
         sv->refresh();
 }
 
+
 void QuadShooterEditor::setLibraryVisible (bool show)
 {
     if (show == processor.showLibrary)
@@ -415,11 +493,17 @@ void QuadShooterEditor::setLibraryVisible (bool show)
     processor.showLibrary = show;
     library.setVisible (show);
     const int libExtra = libWidth + margin;
-    setResizeLimits (show ? 1380 : 1076, 760, 2400, 1500);
-    setSize (juce::jlimit (show ? 1380 : 1076, 2400, getWidth() + (show ? libExtra : -libExtra)), getHeight());
+    const bool beside = libraryFitsBeside (*this);
+    const int minW = (show && beside) ? minWNoLib + libExtra : minWNoLib;
+    const auto area = usableArea (*this);
+    const int maxW = juce::jmin (2400, area.getWidth());
+    setResizeLimits (minW, 760, maxW, juce::jmin (1500, area.getHeight()));
+    if (beside)
+        setSize (juce::jlimit (minW, maxW, getWidth() + (show ? libExtra : -libExtra)), getHeight());
     resized();
     repaint();
 }
+
 
 void QuadShooterEditor::updateSlotInfo()
 {
@@ -432,6 +516,7 @@ void QuadShooterEditor::updateSlotInfo()
         slots[s]->setFolderText (folder.replace ("/", " / "));
     }
 }
+
 
 void QuadShooterEditor::updateLeadButtons()
 {
@@ -448,6 +533,7 @@ void QuadShooterEditor::updateLeadButtons()
     syncModeBox.setAlpha (sync ? 1.0f : 0.45f);
 }
 
+
 bool QuadShooterEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
@@ -458,6 +544,7 @@ bool QuadShooterEditor::isInterestedInFileDrag (const juce::StringArray& files)
     }
     return false;
 }
+
 
 void QuadShooterEditor::filesDropped (const juce::StringArray& files, int, int)
 {
@@ -473,11 +560,13 @@ void QuadShooterEditor::filesDropped (const juce::StringArray& files, int, int)
     }
 }
 
+
 void QuadShooterEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     updateSlotInfo();
     library.repaint();
 }
+
 
 void QuadShooterEditor::timerCallback()
 {
@@ -485,6 +574,7 @@ void QuadShooterEditor::timerCallback()
         s->refresh();
     xyPad.refresh();
     updateLeadButtons();
+
 
     const int order = (int) std::round (processor.apvts.getRawParameterValue (ParamIDs::fxOrder)->load());
     if (order != lastOrder)
