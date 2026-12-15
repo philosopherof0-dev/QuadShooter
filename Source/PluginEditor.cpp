@@ -15,7 +15,11 @@ namespace
     constexpr int moduleH = 150;
     constexpr int editH = 112;
     constexpr int minWNoLib = 1076;
-    constexpr int frameAllowance = 16;   // host window border
+    constexpr int minHNoLib = 760;
+    constexpr int defaultW = 1180;
+    constexpr int defaultH = 840;
+    constexpr int frameAllowance = 16;   // host window border (left+right)
+    constexpr int frameAllowanceH = 64;  // host title bar + bottom padding
 
     juce::Rectangle<int> usableArea (const juce::Component& c)
     {
@@ -25,6 +29,14 @@ namespace
         if (auto* p = displays.getPrimaryDisplay())
             return p->userArea;
         return { 0, 0, 1920, 1080 };
+    }
+
+    // largest editor size that still fits on screen together with the host window frame
+    juce::Point<int> maxEditorSize (const juce::Component& c)
+    {
+        const auto a = usableArea (c);
+        return { juce::jmax (400, a.getWidth()  - frameAllowance),
+                 juce::jmax (300, a.getHeight() - frameAllowanceH) };
     }
 
     // true if the library can sit next to the main UI without leaving the screen
@@ -215,11 +227,15 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     library.setVisible (processor.showLibrary);
     const int libExtra = libWidth + margin;
     const bool grow = processor.showLibrary && libraryFitsBeside (*this);
-    const auto area = usableArea (*this);
+    const auto maxSz = maxEditorSize (*this);
+    const int maxW = juce::jmin (2400, maxSz.x);
+    const int maxH = juce::jmin (1500, maxSz.y);
+    const int minW = juce::jmin (grow ? minWNoLib + libExtra : minWNoLib, maxW);
+    const int minH = juce::jmin (minHNoLib, maxH);
     setResizable (true, true);
-    setResizeLimits (grow ? minWNoLib + libExtra : minWNoLib, 760,
-                     juce::jmin (2400, area.getWidth()), juce::jmin (1500, area.getHeight()));
-    setSize (grow ? 1180 + libExtra : 1180, 840);
+    setResizeLimits (minW, minH, maxW, maxH);
+    setSize (juce::jlimit (minW, maxW, grow ? defaultW + libExtra : defaultW),
+             juce::jlimit (minH, maxH, defaultH));
 
 
     updateSlotInfo();
@@ -494,12 +510,15 @@ void QuadShooterEditor::setLibraryVisible (bool show)
     library.setVisible (show);
     const int libExtra = libWidth + margin;
     const bool beside = libraryFitsBeside (*this);
-    const int minW = (show && beside) ? minWNoLib + libExtra : minWNoLib;
-    const auto area = usableArea (*this);
-    const int maxW = juce::jmin (2400, area.getWidth());
-    setResizeLimits (minW, 760, maxW, juce::jmin (1500, area.getHeight()));
-    if (beside)
-        setSize (juce::jlimit (minW, maxW, getWidth() + (show ? libExtra : -libExtra)), getHeight());
+    const auto maxSz = maxEditorSize (*this);
+    const int maxW = juce::jmin (2400, maxSz.x);
+    const int maxH = juce::jmin (1500, maxSz.y);
+    const int minW = juce::jmin ((show && beside) ? minWNoLib + libExtra : minWNoLib, maxW);
+    const int minH = juce::jmin (minHNoLib, maxH);
+    setResizeLimits (minW, minH, maxW, maxH);
+
+    const int newW = beside ? getWidth() + (show ? libExtra : -libExtra) : getWidth();
+    setSize (juce::jlimit (minW, maxW, newW), juce::jlimit (minH, maxH, getHeight()));
     resized();
     repaint();
 }
